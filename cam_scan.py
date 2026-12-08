@@ -1,11 +1,4 @@
-"""List the cameras OpenCV can open (index 0-5) and save one picture from each.
 
-    python cam_scan.py
-
-Pictures go to cam_scan\\camera_<index>.jpg: open them to see which index is which.
-Run it again after plugging in the arm camera, because indexes can shift.
-Close other programs that use a camera (live_test.py, capture.py) before running.
-"""
 import os
 
 import cv2
