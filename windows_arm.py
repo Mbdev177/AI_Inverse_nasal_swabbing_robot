@@ -1,11 +1,4 @@
-"""Drive the ElRobot FOLLOWER directly from Windows (no Ubuntu, no Station).
 
-    python windows_arm.py ports
-    python windows_arm.py read    COM5
-    python windows_arm.py play    COM5 poses_spot1.json
-    python windows_arm.py save    COM5 poses_new.json    (releases torque)
-Needs: python -m pip install pyserial
-"""
 import json
 import sys
 import time
