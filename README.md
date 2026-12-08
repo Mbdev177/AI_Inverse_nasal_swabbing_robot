@@ -29,6 +29,7 @@ End effector (linear stage)	Being 3D-printed, electronics and firmware still in 
 Camera 2 (camera on the end effector)	Mounted and its picture is shown on the display. There is no detector and no distance measurement from it yet.
 Distance check	Currently the pixel gap between swab tip and nose in camera 1. Not converted to millimetres.
 How it works
+
  camera 1 ──► YOLO (swab_tip, nose_tip) ──┐
                                            ▼
  saved reference positions ──►  state machine (main_control.py)  ──► status screen (7 inch)
@@ -37,6 +38,7 @@ How it works
               ▼                            ▼                         ▼
        follower arm                 end effector             camera 2 picture
    (windows_arm.py, serial)     (end_effector.py, RUN/DONE)   (display only for now)
+
 
 One cycle looks like this:
 
