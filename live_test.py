@@ -1,12 +1,3 @@
-"""Live test of the trained detector on the stationary camera.
-
-    python live_test.py runs\\detect\\swab_nose2\\weights\\best.pt
-    python live_test.py runs\\detect\\swab_nose2\\weights\\best.pt 1     (camera index, default 1)
-
-Keys (click the video window first):
-    s  save the current frame (with boxes) into live_tests\\ - use it for cases that fail
-    q  quit
-"""
 import os
 import sys
 import time
