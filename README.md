@@ -1,181 +1,250 @@
 # AI_Inverse_nasal_swabbing_robot
-A hackathon prototype. It only ever worked on a 3D-printed dummy head. It is not a medical device and has never been tested on a person.
 
-Team Members
-Vignesh Prabhu Shanmugam, Tanveer Ashiq, Robin Jacob, Midhun Baby
+> **Scope.** Hackathon prototype and proof of concept. All work was carried out on a 3D-printed dummy head. The system is not a medical device and has not been tested on a person.
 
-What this is:
+## 1. Overview
 
-Hi, and thanks for looking at our project.
-We wanted to see how far a small robot arm can go on a precision task where a human normally does the careful part: bringing a swab close to a nose. A recorded pose replay can already do the motion, but it is blind. It repeats the same joint numbers whether the tool is there or not, and whether the head has moved or not. So the question we worked on was: can a camera decide when it is okay to go, and when the arm should hold instead?
+A recorded pose replay is open-loop: the arm repeats the same joint targets regardless of whether the tool is present or the target has moved. This project investigates a closed-loop alternative for a swab-approach task. A camera-based detector decides whether the arm may proceed, and the arm holds when the required information is missing or out of tolerance.
 
-What we built is a pipeline on a Windows laptop:
-A custome endeffector with linear movement (rack and pinion mechanism)
-A YOLO detector finds the swab tip and the nose in the picture of a fixed camera.
-A small state machine plays recorded arm poses, but only while the checks pass.
-At the "near the nose" pose it waits for a distance check. If the check fails, the arm holds still and a 7-inch display tells the person what to do ("please come closer and align your head with the markings").
-When the check passes, a start signal goes to a separate end-effector controller (a linear stage that holds the swab). The arm does nothing until that controller reports it is done.
-The arm goes home, waits two minutes and starts checking again.
+The system consists of:
 
-All of this was written in the limited time of the hackathon. It is a working skeleton with rough edges and some hard-coded values, not a finished system. The status table below says honestly which parts have been run on the real hardware and which have not.
+1. A YOLO object detector that locates the swab tip and the nose tip in the image of a fixed camera.
+2. A state machine that plays recorded arm poses only while a set of checks pass.
+3. A distance gate at the final approach pose. If it fails, the arm holds and a 7-inch display instructs the operator (for example, to move the head closer and align it with the markings).
+4. A start signal to a separate end-effector controller (a linear stage carrying the swab). The arm receives no commands until the end effector reports completion.
+5. A return to the home pose, a waiting period, and a new check.
 
-Status
-Part	Where it stands
-Camera 1 detector (swab tip, nose)	Trained on 200 photos and tried live on the camera. Works on our setup, but we saw room to improve and did not have time to measure it properly. Needs retraining with the final end effector.
-Arm control from Windows	Works. We drive the follower arm directly over serial and replayed recorded poses on the real arm.
-Control program (main_control.py)	Run end to end in --dry-run mode (everything except the arm moves). The full loop with the real end effector has not been run.
-7-inch display	Written and checked on rendered images at three resolutions. Not yet checked on the real screen when we wrote this.
-End effector (linear stage)	Being 3D-printed, electronics and firmware still in progress. Our side of the interface is written and simulated, but has never talked to the real controller.
-Camera 2 (camera on the end effector)	Mounted and its picture is shown on the display. There is no detector and no distance measurement from it yet.
-Distance check	Currently the pixel gap between swab tip and nose in camera 1. Not converted to millimetres.
-How it works
+The code was developed under hackathon time constraints. Some values are hard-coded and test coverage is limited. Section 3 lists which parts were verified on hardware and which were not.
 
- camera 1 ──► YOLO (swab_tip, nose_tip) ──┐
-                                           ▼
- saved reference positions ──►  state machine (main_control.py)  ──► status screen (7 inch)
-                                           │
-              ┌────────────────────────────┼─────────────────────────┐
-              ▼                            ▼                         ▼
-       follower arm                 end effector             camera 2 picture
-   (windows_arm.py, serial)     (end_effector.py, RUN/DONE)   (display only for now)
+## 2. Team
 
+- Vignesh Prabhu Shanmugam
+- Tanveer Ashiq
+- Robin Jacob
+- Midhun Baby
 
-One cycle looks like this:
+## 3. Project Status
 
-Check (IDLE). Both swab_tip and nose_tip must be detected with confidence of at least 0.6, within 40 px of their saved reference positions, for 10 frames in a row. The reference positions are saved with the r key.
-Move to the nose. The arm plays initial, above_tool, at_tool, grasp, lift, near_nose from poses_spot1.json. By default each move needs a keypress.
-Distance gate at near_nose. The gap between swab tip and nose must be inside the allowed band, the nose must still be where it was, and the check has to hold for 10 frames in a row. Otherwise the state is HOLD: the arm stays and the display shows what to fix. After 60 s without a pass, it stops.
-End effector. The program sends a start signal and the arm gets no commands until the end effector reports done (or a timeout ends in an error).
-Home and wait. The arm goes to home, waits 2 minutes (configurable) and goes back to step 1.
+| Component | Status |
+|---|---|
+| Detector (Camera 1) | Trained on 200 annotated images and evaluated live in a limited manual test. Retraining is required for the final end-effector hardware. |
+| Arm control | Implemented and used to replay recorded poses on the physical follower arm. |
+| Control program (`main_control.py`) | Executed end to end in dry-run mode (full logic and display, no arm motion). A full run with the physical end effector is pending. |
+| 7-inch display | Implemented. Layout verified on rendered images at three resolutions; verification on the physical display is pending. |
+| End effector (linear stage) | Hardware in fabrication, electronics and firmware in progress. The controller-side interface is implemented against a proposed protocol and simulated. It has not been tested with the physical controller. |
+| Camera 2 (on the end effector) | Mounted. Its live image is shown on the display. No detector and no distance estimation yet. |
+| Distance check | Currently the pixel distance between swab tip and nose tip in Camera 1. No metric (mm) calibration yet. |
 
-Any missing information (no detection, camera failure, motor error, end-effector fault) means the arm holds and nothing new starts.
+## 4. System Description
 
-Hardware and software
-Arm: NormaCore ElRobot follower arm (7+1 DoF, eight Feetech ST3215 servos, IDs 1 to 8, with 8 being the gripper). Joint ranges were calibrated in NormaCore Station. In the final loop we talk to the servos directly from Python at 1,000,000 baud, so Station and the Ubuntu VM are not part of it. They were only used for calibration and teleoperation.
-Cameras: two USB cameras at 1280x720. Camera 1 is fixed and looks at the scene. Camera 2 sits on the end effector.
-Display: Waveshare 7-inch HDMI LCD.
-Computer: Windows laptop with an NVIDIA GTX 1650 (4 GB).
-Software we used: Python 3.14, PyTorch 2.14.1 (CUDA 12.6 build), Ultralytics 8.4 (YOLO11n), OpenCV, pyserial.
-Repository contents
-File	What it does
-main_control.py	The control program: state machine, distance gate, status screen.
-windows_arm.py	Direct serial control of the follower: read positions, replay poses, record poses. Has range checks, motor-error checks and a hold-on-fault stop.
-end_effector.py	End-effector link: a fake one for testing, and a serial one that follows the protocol below.
-cam2_gate.py	Placeholder for the camera 2 distance check. Not built. --cam2 on deliberately refuses to start.
-capture.py	Saves photos from camera 1 (space to save, q to quit).
-make_dataset.py	Turns photos/images and photos/labels into a YOLO train/val folder and writes data.yaml. Also saves a few pictures with the boxes drawn so the class names can be checked.
-live_test.py	Runs the trained detector live and shows the swab-to-nose gap. Display only, nothing moves.
-cam_scan.py	Lists the cameras OpenCV can open and saves one picture from each.
-two_cams.py	Measures format, frame rate and brightness of one or two cameras.
-make_points.py	We type the recorded joint values in here and it writes poses_spot1.json.
-vision_control.py	Our first attempt, which sent commands to a server on the Ubuntu VM. Superseded by main_control.py, kept for reference.
-Setup
-powershell
+### 4.1 Architecture
+
+```
+ Camera 1 --> YOLO (swab_tip, nose_tip) --+
+                                          v
+ saved reference positions --> state machine (main_control.py) --> status display (7 inch)
+                                          |
+             +----------------------------+---------------------------+
+             v                            v                           v
+       follower arm                 end effector                 Camera 2 image
+   (windows_arm.py, serial)    (end_effector.py, RUN/DONE)     (display only, for now)
+```
+
+### 4.2 Operating cycle
+
+1. **Check (IDLE).** `swab_tip` and `nose_tip` must both be detected with confidence of at least 0.6, within 40 px of their saved reference positions, for 10 consecutive frames. The reference positions are saved with the `r` key.
+2. **Approach.** The arm plays `initial`, `above_tool`, `at_tool`, `grasp`, `lift` and `near_nose` from `poses_spot1.json`. By default, each move requires a keypress.
+3. **Distance gate at `near_nose`.** The gap between swab tip and nose tip must be inside the configured band, the nose must still be at its reference position, and the condition must hold for 10 consecutive frames. Otherwise the state is HOLD: the arm remains in place and the display shows the required correction. If the gate does not pass within 60 s, the cycle stops.
+4. **End effector.** A start signal is sent. The arm receives no commands until the end effector reports completion. A missing report within the timeout results in an error state.
+5. **Return.** The arm moves to `home`, waits 2 minutes (configurable) and returns to step 1.
+
+### 4.3 Fault handling
+
+Missing information always leads to a hold or an error state, never to continuation. This covers: camera failure, lost detection, arm motor error, a move that does not arrive in time, an end-effector fault or timeout, and an operator stop.
+
+## 5. Hardware and Software Environment
+
+| Item | Details |
+|---|---|
+| Arm | NormaCore ElRobot follower arm: 7+1 DoF, eight Feetech ST3215 servos (IDs 1 to 8, ID 8 is the gripper). Joint ranges calibrated in NormaCore Station. The servos are driven directly from Python at 1,000,000 baud. Station and the Ubuntu VM were used only for calibration and teleoperation. |
+| Cameras | Two USB cameras at 1280x720. Camera 1 is fixed and observes the scene. Camera 2 is mounted on the end effector. |
+| Display | Waveshare 7-inch HDMI LCD. |
+| Computer | Windows laptop with an NVIDIA GeForce GTX 1650 (4 GB). |
+| Software | Python 3.14, PyTorch 2.14.1 (CUDA 12.6 build), Ultralytics 8.4 (YOLO11n), OpenCV, pyserial. |
+
+## 6. Repository Structure
+
+| File | Purpose |
+|---|---|
+| `main_control.py` | Control program: state machine, distance gate, status display. |
+| `windows_arm.py` | Direct serial control of the follower arm: read positions, replay and record poses. Includes range checks, motor-error checks and a hold-on-fault stop. |
+| `end_effector.py` | End-effector link: a simulated version for testing and a serial version following the protocol in Section 10. |
+| `cam2_gate.py` | Placeholder for the Camera 2 distance check. Not implemented; `--cam2 on` intentionally refuses to start. |
+| `capture.py` | Saves photos from Camera 1 (space to save, q to quit). |
+| `make_dataset.py` | Builds a YOLO train/validation folder and `data.yaml` from `photos/images` and `photos/labels`. Also writes preview images with the boxes drawn for class-name verification. |
+| `live_test.py` | Runs the trained detector live and shows the swab-to-nose gap. Display only. |
+| `cam_scan.py` | Lists the cameras OpenCV can open and saves one image from each. |
+| `two_cams.py` | Reports format, frame rate and brightness of one or two cameras. |
+| `make_points.py` | Writes `poses_spot1.json` from recorded joint values. |
+| `vision_control.py` | First prototype, which sent commands to a server on the Ubuntu VM. Superseded by `main_control.py` and kept for reference. |
+
+## 7. Installation
+
+```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install ultralytics opencv-python pyserial
+```
 
-On our laptop, pip installed a CPU-only PyTorch, so training would have silently run on the CPU. We replaced it with the CUDA build and checked it:
+On the development machine, the default pip installation of PyTorch was a CPU-only build, which would have made training run on the CPU without warning. It was replaced with the CUDA build:
 
-powershell
+```powershell
 python -m pip uninstall -y torch torchvision
 python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+```
 
-The camera numbers Windows gives out can change when a camera is replugged. Check them with python cam_scan.py before a run, and pass the right one with --camera.
+Camera indices assigned by Windows can change when a camera is reconnected. Run `python cam_scan.py` before each session and pass the correct index with `--camera`.
 
-The detector, what we actually did
-Data: 200 photos from camera 1 (1280x720) of the robot, the dummy head and the dummy tool, saved with capture.py. Each photo has two boxes, class 0 swab_tip and class 1 nose_tip, in YOLO format. Random 160/40 split with a fixed seed (make_dataset.py).
-Model: YOLO11n starting from the pretrained weights.
-Training command:
-powershell
+## 8. Object Detection
+
+### 8.1 Dataset
+
+200 photos from Camera 1 (1280x720) showing the robot, the dummy head and the dummy tool, captured with `capture.py`. Each photo carries two bounding boxes in YOLO format: class 0 `swab_tip` and class 1 `nose_tip`. The split is 160 training and 40 validation images (random, fixed seed), created by `make_dataset.py`.
+
+### 8.2 Training
+
+YOLO11n, initialised from the pretrained weights:
+
+```powershell
 yolo detect train model=yolo11n.pt data=yolo_data\data.yaml epochs=50 patience=15 imgsz=960 batch=4 workers=2 device=0 amp=False name=swab_nose2
-Why those settings: the tool is only about 24 px tall in a 720p frame, so we used imgsz=960 instead of 640 to keep it visible. batch=8 ran out of GPU memory on the 4 GB card, so we used 4. Mixed precision is switched off (amp=False) because GTX 16-series cards are known to have fp16 problems in training.
-What happened: the run stopped at epoch 16 of 50 because the PC ran out of RAM (the Ubuntu VM was open at the same time). The checkpoint from epoch 13 (best.pt) is the one we used.
-Numbers: on the 40 validation images, mAP50 was 1.0 and mAP50-95 was about 0.99 at epochs 13 to 15. Please read this carefully: those 40 images come from the same session and scene as the training images, so it shows the model learned our setup, not that it generalises. The live test is the better evidence, and that one was only "partly good".
-Running the control program
+```
 
-First without the arm, to check the cameras, the display and the logic:
+- `imgsz=960`: the swab tip is only about 24 px tall in a 720p frame and shrinks to about 12 px at 640.
+- `batch=4`: `batch=8` exhausted the 4 GB of GPU memory.
+- `amp=False`: mixed precision is known to cause problems on GTX 16-series GPUs.
+- The run ended at epoch 16 of 50 because the host ran out of RAM (the Ubuntu VM was open at the same time). The checkpoint from epoch 13 (`best.pt`) is the one in use.
 
-powershell
+### 8.3 Results and their limits
+
+On the 40 validation images, mAP50 reached 1.0 and mAP50-95 reached approximately 0.99 at epochs 13 to 15. These images come from the same session and scene as the training images, so the figures indicate that the model fits this setup and do not demonstrate generalisation. Live testing on Camera 1 gave partly satisfactory results and has not been quantified.
+
+## 9. Usage
+
+### 9.1 Dry run (no arm motion)
+
+```powershell
 python main_control.py --dry-run --gap-max 150 --camera 1 --cam2-view 2 --screen 1024x600 --fullscreen
+```
 
-With the arm (the COM port can change, check it with python windows_arm.py ports):
+### 9.2 With the arm
 
-powershell
+The COM port can change; list the ports with `python windows_arm.py ports`.
+
+```powershell
 python main_control.py --port COM13 --gap-max 150 --camera 1 --cam2-view 2 --screen 1024x600 --fullscreen
+```
 
-The value --gap-max 150 is a placeholder. Read the gap in the camera 1 picture at the position you consider "close enough" and use that (--gap-min is optional).
+`--gap-max 150` is a placeholder. Set it from the gap shown in the Camera 1 image at the position considered acceptable. `--gap-min` is optional.
 
-Keys (click the window first):
+### 9.3 Keys (click the window first)
 
-Key	Action
-r	Save the current swab and nose positions as the reference (only when idle).
-g	Start a cycle when the status says READY.
-y	Confirm the next step: arm torque on, each move, the end-effector start.
-h	After a stop, move to the home pose.
-x	Stop. The arm holds and the end effector gets STOP.
-q	Quit. The arm keeps holding its last position.
+| Key | Action |
+|---|---|
+| `r` | Save the current swab and nose positions as the reference (idle only). |
+| `g` | Start a cycle when the status is READY. |
+| `y` | Confirm the next step: arm torque on, each move, end-effector start. |
+| `h` | After a stop, move to the home pose. |
+| `x` | Stop. The arm holds and the end effector receives STOP. |
+| `q` | Quit. The arm keeps holding its last position. |
 
-Useful options: --auto (no keypress for each move or the end-effector start), --auto-restart (start the next cycle by itself), --wait (seconds between cycles), --end-effector COMxx (real controller instead of the fake one), --display-x 1920 (put the window on an extended screen).
+### 9.4 Selected options
 
-To record new poses: python windows_arm.py save COM13 poses_new.json. This releases the torque, so support the arm with your hand first.
+| Option | Meaning |
+|---|---|
+| `--auto` | No keypress for each move or for the end-effector start. |
+| `--auto-restart` | Start the next cycle automatically. |
+| `--wait` | Seconds between cycles (default 120). |
+| `--gate-timeout` | Seconds to wait at the nose for the gate (default 60). |
+| `--end-effector COMxx` | Use the real end-effector controller instead of the simulated one. |
+| `--screen`, `--fullscreen`, `--display-x` | Display resolution, full-screen mode, and placement on an extended screen. |
 
-End-effector interface
+### 9.5 Recording poses
 
-The arm side only needs three calls: start(), status() and stop(). For the real controller we propose simple text lines over USB serial (115200 baud):
+```powershell
+python windows_arm.py save COM13 poses_new.json
+```
 
-Direction	Message	Meaning
-PC to controller	RUN	Start the timed sequence.
-PC to controller	STOP	Abort now, retract if the hardware allows.
-Controller to PC	BUSY	Optional, while running.
-Controller to PC	DONE	Finished and the stage is back at its start.
-Controller to PC	FAULT <text>	Something went wrong.
+This releases the servo torque. Support the arm by hand before confirming.
 
-The servos in the end effector have no position feedback, so DONE only tells us the timer ended, not that the swab is really back. See the limitations below.
+## 10. End-Effector Interface
 
-Safety, what is in the code and what is not
+The controller needs three calls: `start()`, `status()` and `stop()`. For the physical controller, the following text protocol over USB serial (115200 baud) is proposed:
 
-What we did build in:
+| Direction | Message | Meaning |
+|---|---|---|
+| PC to controller | `RUN` | Start the timed sequence. |
+| PC to controller | `STOP` | Abort; retract if the hardware allows. |
+| Controller to PC | `BUSY` | Optional, sent while running. |
+| Controller to PC | `DONE` | Sequence finished and stage back at its start position. |
+| Controller to PC | `FAULT <text>` | An error occurred. |
 
-The arm never moves without confirmation by default, and torque is only switched on after an explicit keypress.
-Joint targets outside the calibrated ranges are rejected, motor error flags stop the run, and a move that does not arrive in time stops and holds.
-A check has to pass for 10 consecutive frames. A single good frame does nothing.
-The arm gets no commands while the end effector is running.
-Camera failure, lost detection, a link error or a timeout all lead to HOLD or ERROR, never to "continue anyway".
+The end-effector servos provide no position feedback. `DONE` therefore only indicates that the timer has elapsed, not that the stage has physically retracted (see Section 12).
 
-What is not there: force or contact sensing, a hardware emergency stop that is independent of the PC (the arm's power switch is our emergency stop), and any kind of safety certification. The arm's accuracy is roughly 1 to 2 cm, which is far too coarse for contact near a face. This is why everything stays on a dummy.
+## 11. Safety Considerations
 
-Known limitations
-Distance is a flat pixel gap between two detections in camera 1. It is a 2D projection (so camera 1 has to look at the approach from the side), and it is not in millimetres yet.
-Camera 2 does not measure anything yet. Only its picture is shown.
-The end effector is not integrated. The serial side was written against our proposed protocol and has not been run against the real controller. Until then, the fake end effector just waits a few seconds.
-Open-loop end effector. Without feedback we cannot confirm retraction. We would want a limit switch and a mechanical end stop on the stage.
-Poses are taught, not computed. There is no inverse kinematics. Our first recording had joint 7 outside its calibrated range in some poses, and make_points.py clips it, which changes those poses by about 19 to 26 degrees. Re-record lift, near_nose and home below 2900 on joint 7 before trusting near_nose.
-The detector knows our old setup. It was trained on the dummy tool and the stock gripper. The printed end effector will look different, so it needs retraining.
-Frame rate. With both cameras open we measured loop rates of 5 to 8 fps and did not find the cause (shared USB bandwidth or low light are our guesses). We also have not measured the end-to-end detection speed. At that rate, "10 stable frames" takes around 1.5 to 2 seconds.
-Moves block the window. While the arm moves, the window does not update and keys are ignored.
-The tool is not put back by the arm. After home the gripper still holds it. For the next cycle, someone has to return it, otherwise the first check fails.
-No automated tests in this repo. We checked the pieces by running them by hand and by the dry-run.
-Licence of the detector. Ultralytics YOLO is AGPL-3.0. A commercial use would need their enterprise licence or a different detector.
-Future work
+Implemented:
 
-Next, in the order we would do it:
+- Moves require confirmation by default. Arm torque is enabled only after an explicit keypress.
+- Joint targets outside the calibrated ranges are rejected. Motor error flags stop the run. A move that does not arrive in time stops and holds the arm.
+- A check must pass for 10 consecutive frames; a single good frame has no effect.
+- The arm receives no commands while the end effector is running.
 
-Finish the end effector, connect its controller using the protocol above, and add a limit switch for "retracted" plus a mechanical end stop.
-Collect about 200 new camera 1 photos with the real end effector (retracted and extended, different head angles and lighting) and retrain starting from the current weights. Keep a whole session aside for validation, so the numbers mean something.
-Calibrate pixels to millimetres with an object of known size, and set the allowed gap from the stage's stroke length.
-Collect and label camera 2 photos, train its detector, and measure the distance to the nose from it (apparent size at a fixed pose, a time-of-flight sensor, or an ArUco marker as a first reference). Then both checks have to pass.
-Measure frame rate and latency properly, move to threaded capture for both cameras, and find out why two cameras together were slow.
-Add a return sequence for the tool, non-blocking moves so the stop key works during a move, logging of every cycle, and automated tests.
+Not implemented:
 
-Further out:
+- Force or contact sensing.
+- A hardware emergency stop independent of the PC. The arm's power switch serves as the emergency stop.
+- Any safety certification.
 
-Camera calibration and hand-eye calibration, plus inverse kinematics (the URDF is in the NormaCore repository), so the arm can correct itself in small supervised steps from what its own camera sees instead of replaying taught poses.
-Estimate the orientation of the nose, not only its position. That would need extra keypoint labels (nostrils, nose tip, bridge) and a pose model.
-Force or contact sensing and a compliant end effector. Anything beyond a dummy would also need independent hardware safety and proper validation, and that is outside what this repository tries to do.
-Credits and licences
-Arm hardware and software: NormaCore (ElRobot).
-Detector: Ultralytics YOLO (AGPL-3.0).
-Parts of the code were written with help from an AI assistant (Claude). We ran and adjusted them on our own hardware.
-Repository licence: to be decided. Please keep the AGPL note above in mind when choosing one.
+The arm's positioning accuracy is approximately 1 to 2 cm, which is insufficient for contact near a face. The system must therefore only be used with a dummy.
+
+## 12. Known Limitations
+
+- **Distance measure.** The distance is a 2D pixel gap between two detections in Camera 1. It is meaningful only if Camera 1 views the approach from the side, and it is not calibrated to millimetres.
+- **Camera 2.** It currently provides an image only; no measurement is derived from it.
+- **End-effector integration.** The serial interface has not been run against the physical controller. Until then, a simulated end effector waits a few seconds.
+- **Open-loop end effector.** Retraction cannot be confirmed without feedback. A limit switch and a mechanical end stop on the stage are recommended.
+- **Taught poses.** The arm replays recorded poses; there is no inverse kinematics. In the first recording, joint 7 was outside its calibrated range for some poses, and `make_points.py` clips it, which changes those poses by approximately 19 to 26 degrees. `lift`, `near_nose` and `home` should be re-recorded with joint 7 below 2900.
+- **Detector scope.** It was trained with the dummy tool and the stock gripper. The printed end effector looks different, so retraining is required.
+- **Frame rate.** With both cameras open, loop rates of 5 to 8 fps were measured and the cause was not determined (shared USB bandwidth and low light are plausible). End-to-end detection speed has not been measured. At this rate, 10 stable frames take roughly 1.5 to 2 seconds.
+- **Blocking moves.** While the arm moves, the window does not update and keypresses are ignored.
+- **Tool return.** The arm does not return the tool. After `home` the gripper still holds it, so it must be returned manually before the next cycle.
+- **Testing.** There is no automated test suite in this repository. Components were verified by manual runs and the dry run.
+- **Licence of the detector.** Ultralytics YOLO is licensed under AGPL-3.0. Commercial use would require an enterprise licence or a different detector.
+
+## 13. Future Work
+
+**Near term**
+
+1. Complete the end effector, connect its controller using the protocol in Section 10, and add a limit switch for "retracted" and a mechanical end stop.
+2. Collect about 200 new Camera 1 images with the real end effector (retracted and extended, varied head angles and lighting). Retrain from the current weights and hold out a complete session for validation.
+3. Calibrate pixels to millimetres with an object of known size, and derive the allowed gap from the stage stroke.
+4. Annotate Camera 2 images, train a detector for it, and estimate the distance to the nose (apparent size at a fixed pose, a time-of-flight sensor, or an ArUco marker as a first reference). Require both checks to pass.
+5. Measure frame rate and latency, introduce threaded capture for both cameras, and identify the cause of the low frame rate with two cameras.
+6. Add a tool-return sequence, non-blocking moves so the stop key works during motion, per-cycle logging, and automated tests.
+
+**Medium term**
+
+7. Camera calibration and hand-eye calibration, combined with inverse kinematics (the URDF is available in the NormaCore repository), to replace taught poses by small supervised corrections based on the arm camera.
+8. Estimate nose orientation in addition to position, using keypoint annotations (nostrils, nose tip, bridge) and a pose model.
+
+**Long term**
+
+9. Force or contact sensing and a compliant end effector. Any use beyond a dummy would additionally require independent hardware safety and formal validation, which are outside the scope of this repository.
+
+## 14. Acknowledgements and Licences
+
+- Arm hardware and software: [NormaCore](https://github.com/norma-core/norma-core) (ElRobot).
+- Object detection: [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0).
+- Parts of the code were developed with the assistance of an AI tool (Claude) and were executed and adjusted by the team on its own hardware.
+- Repository licence: to be decided. The AGPL-3.0 licence of the detector should be considered when choosing one.
