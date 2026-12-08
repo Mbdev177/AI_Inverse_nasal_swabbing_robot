@@ -1,29 +1,3 @@
-"""Control program: camera 1 check -> arm to the nose -> distance gate -> end effector -> home.
-
-    python main_control.py --dry-run --gap-max 150            (no arm connected: test the logic)
-    python main_control.py --port COM13 --gap-max 150         (real arm)
-
-One cycle (poses come from poses_spot1.json):
-    1. IDLE      camera 1 sees swab_tip and nose_tip at their saved positions
-    2. arm plays initial, above_tool, at_tool, grasp, lift, near_nose (each move confirmed)
-    3. GATE      at near_nose: swab-to-nose gap inside the band, nose not moved, camera 2 ok.
-                 Otherwise HOLD: the arm stays and the display says why.
-    4. EFFECTOR  start signal to the end effector, the arm gets no commands until it is done
-    5. arm plays home, then waits --wait seconds and checks again from the top
-
-Display: one window for the 7-inch screen: camera 1 and camera 2 (--cam2-view 2) on top, the
-message for the person below. Options: --screen 1024x600, --fullscreen, --display-x 1920 for an
-extended screen. Keys (click the window first):
-    r  save the current swab_tip / nose_tip positions as the reference (idle only)
-    g  start a cycle when the status says READY
-    y  confirm the next step (arm torque on, each move, end effector start)
-    h  after a stop: move to the home pose
-    x  stop: the arm holds, the end effector gets STOP
-    q  quit (the arm keeps holding its position)
-
-While the arm moves the window does not update and keys are not read. The emergency stop is the
-arm's power switch: keep it in reach. Dummy head only.
-"""
 import argparse
 import json
 import math
