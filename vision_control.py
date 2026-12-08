@@ -1,14 +1,4 @@
-"""WINDOWS side: detect tool and nose, then ask the Ubuntu robot server to move.
 
-    python vision_control.py --ip VM_IP --token mysecret --model best.pt
-
-Keys (click the video window first):
-    1 2 3 4  save the tool's current position as spot1..spot4
-    n        save the nose's current position
-    g        go: run the sequence for the spot where the tool is
-    s        stop
-    q        quit
-"""
 import argparse
 import json
 import math
