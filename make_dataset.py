@@ -1,10 +1,4 @@
-"""Build a YOLO dataset from photos\\images (originals) and photos\\labels.
 
-    python make_dataset.py
-
-Creates yolo_data\\ (images/labels split 80/20 + data.yaml) and check_boxes\\ (3 photos with
-the boxes drawn, so you can check the class names). yolo_data\\ is rebuilt on every run.
-"""
 import random
 import shutil
 from pathlib import Path
